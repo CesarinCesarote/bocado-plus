@@ -99,10 +99,11 @@ function stampTarget(d) { const o = S.days[d]; if (!o) return; if (d >= today() 
 const MICROS = [
   ['fib', 'Fibra', 'g', 0], ['sug', 'Azúcares', 'g', 0, 'nolim'], ['sat', 'Grasa saturada', 'g', 0, 'lim'], ['salt', 'Sal', 'g', 1, 'lim'],
   ['vc', 'Vitamina C', 'mg', 0], ['vd', 'Vitamina D', 'µg', 1], ['b12', 'Vitamina B12', 'µg', 1], ['va', 'Vitamina A', 'µg', 0],
-  ['fe', 'Hierro', 'mg', 1], ['ca', 'Calcio', 'mg', 0], ['k', 'Potasio', 'mg', 0], ['mg', 'Magnesio', 'mg', 0], ['zn', 'Zinc', 'mg', 1]
+  ['fe', 'Hierro', 'mg', 1], ['ca', 'Calcio', 'mg', 0], ['k', 'Potasio', 'mg', 0], ['mg', 'Magnesio', 'mg', 0], ['zn', 'Zinc', 'mg', 1],
+  ['o3', 'Omega-3', 'g', 2], ['chol', 'Colesterol', 'mg', 0, 'lim']
 ];
 const MICRO_KEYS = MICROS.map(m => m[0]);
-// Objetivos diarios orientativos (ingestas de referencia NASEM/IOM; límites OMS para sal y grasa saturada)
+// Objetivos diarios orientativos (ingestas de referencia NASEM/IOM; omega-3 = ingesta adecuada de ALA; límites OMS para sal y grasa saturada; colesterol: referencia clásica de 300 mg)
 function microTargets() {
   const p = S.profile, m = p.sex === 'm', a = p.age, kc = targets().k;
   const teen = a < 19;
@@ -111,7 +112,8 @@ function microTargets() {
     vc: m ? (teen ? 75 : 90) : (teen ? 65 : 75), vd: a > 70 ? 20 : 15, b12: 2.4, va: m ? 900 : 700,
     fe: m ? (teen ? 11 : 8) : (a > 50 ? 8 : teen ? 15 : 18), ca: teen ? 1300 : (a > 50 && !m) || a > 70 ? 1200 : 1000,
     k: m ? (teen ? 3000 : 3400) : (teen ? 2300 : 2600), mg: m ? (teen ? 410 : a > 30 ? 420 : 400) : (teen ? 360 : a > 30 ? 320 : 310),
-    zn: m ? 11 : (teen ? 9 : 8)
+    zn: m ? 11 : (teen ? 9 : 8),
+    o3: m ? 1.6 : 1.1, chol: 300
   };
 }
 // suma de micronutrientes y qué parte de las kcal de alimentos tiene ese dato
@@ -134,9 +136,9 @@ function microBars(M, T, title) {
     const pc = tg ? Math.min(v / tg * 100, 100) : 0;
     const over = lim && tg && v > tg, ok = !lim && tg && v >= tg;
     const col = lim ? (over ? 'var(--red)' : 'var(--mut)') : ok ? 'var(--ok)' : 'var(--P)';
-    const partial = M.cov[x] < 0.95 ? `<span class="sub" title="Hay alimentos sin este dato"> · ${n0(M.cov[x] * 100)} % con dato</span>` : '';
-    return `<div class="mrow"><div class="mbl"><span>${l}${partial}</span><span><b>${fmtMicro(v, d)}</b>${tg ? (lim ? ' / máx. ' : ' / ') + fmtMicro(tg, d) : ''} ${u}</span></div>${tg ? `<div class="bar"><i style="width:${pc}%;background:${col}"></i></div>` : ''}</div>`;
-  }).join('')}</div>${unk.length ? '<p class="hint">Los productos envasados casi nunca traen vitaminas y minerales en la etiqueta: cuando falta el dato no se cuenta, y lo indico con «% con dato».</p>' : ''}</div>`;
+    const partial = M.cov[x] < 0.95 ? `<div class="sub" style="font-size:11px;margin-top:4px">dato del ${n0(M.cov[x] * 100)} % de lo comido</div>` : '';
+    return `<div class="mrow"><div class="mbl"><span>${l}</span><span><b>${fmtMicro(v, d)}</b>${tg ? (lim ? ' / máx. ' : ' / ') + fmtMicro(tg, d) : ''} ${u}</span></div>${tg ? `<div class="bar"><i style="width:${pc}%;background:${col}"></i></div>` : ''}${partial}</div>`;
+  }).join('')}</div>${unk.length ? '<p class="hint">Los productos envasados casi nunca traen vitaminas y minerales en la etiqueta: cuando falta el dato no se cuenta, y debajo de cada barra indico de qué parte de lo comido hay dato.</p>' : ''}</div>`;
 }
 
 /* ---------- alimentos ---------- */
@@ -207,7 +209,7 @@ function offFood(p, code) {
   const pq = v(p.product_quantity);
   if (pq > 0 && pq < 5000 && pq !== sq) u.push(['envase', pq]);
   const mi = {}, gx = (key, f) => { const y = v(n[key + '_100g']); return y == null ? null : y * f; };
-  [['fib', 'fiber', 1], ['sug', 'sugars', 1], ['sat', 'saturated-fat', 1], ['salt', 'salt', 1], ['vc', 'vitamin-c', 1000], ['vd', 'vitamin-d', 1e6], ['b12', 'vitamin-b12', 1e6], ['va', 'vitamin-a', 1e6], ['fe', 'iron', 1000], ['ca', 'calcium', 1000], ['k', 'potassium', 1000], ['mg', 'magnesium', 1000], ['zn', 'zinc', 1000]]
+  [['fib', 'fiber', 1], ['sug', 'sugars', 1], ['sat', 'saturated-fat', 1], ['salt', 'salt', 1], ['vc', 'vitamin-c', 1000], ['vd', 'vitamin-d', 1e6], ['b12', 'vitamin-b12', 1e6], ['va', 'vitamin-a', 1e6], ['fe', 'iron', 1000], ['ca', 'calcium', 1000], ['k', 'potassium', 1000], ['mg', 'magnesium', 1000], ['zn', 'zinc', 1000], ['o3', 'omega-3-fat', 1], ['chol', 'cholesterol', 1000]]
     .forEach(([a, b2, f]) => { const y = gx(b2, f); if (y != null) mi[a] = y; });
   return {
     mi, key: 'o:' + code, bc: String(code), n: String(p.product_name_es || p.product_name || ('Producto ' + code)).trim(),
@@ -1048,6 +1050,10 @@ function renderSettings() {
     <p class="hint" style="margin:0 0 12px">Sin IA, el chat entiende frases sencillas con tus alimentos («2 huevos y 80 g de avena»). Con IA entiende cualquier descripción («un bocadillo de tortilla y una caña»). Usa tu propia clave de la API de Anthropic (se crea en console.anthropic.com y se paga por uso; con el modelo pequeño que uso cada mensaje cuesta muy poco). La clave se guarda solo en este iPhone y no va en las copias de seguridad.</p>
     ${getKey() ? `<p style="margin:0 0 12px;font-size:15px">Activada · clave ${esc(getKey().slice(0, 10))}…${esc(getKey().slice(-4))}</p><button class="btn sec" id="aiTest">Probar la IA</button><button class="btn danger" id="aiDel">Quitar clave</button>` : `<div class="srch" style="margin:0"><input id="aiKey" type="password" autocomplete="off" placeholder="sk-ant-…" aria-label="Clave de la API de Anthropic"><button class="btn sml" id="aiSave">Guardar</button></div>`}
   </div>
+  <div class="card set"><h3>Buzón de Claude</h3>
+    <p class="hint" style="margin:0 0 12px">Lo que Claude apunta desde la conversación llega cifrado. Pon aquí la contraseña del buzón una sola vez; se guarda solo en este iPhone.</p>
+    ${getInboxPw() ? `<p style="margin:0 0 12px;font-size:15px">Contraseña guardada ✓</p><button class="btn sec" id="ibCheck">Comprobar el buzón ahora</button><button class="btn danger" id="ibDel">Quitar contraseña</button>` : `<div class="srch" style="margin:0"><input id="ibPw" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="Contraseña del buzón" aria-label="Contraseña del buzón"><button class="btn sml" id="ibSave">Guardar</button></div>`}
+  </div>
   <div class="card set"><h3>Tus datos</h3>
     <p class="hint" style="margin:0 0 12px">Todo se guarda solo en este iPhone. ${S.lastBackup ? 'Última copia: ' + esc(dLabel(S.lastBackup.slice(0, 10))) + '.' : 'Aún no has hecho ninguna copia.'} Guárdala en Archivos o iCloud de vez en cuando.</p>
     <button class="btn sec" id="xJson">Exportar copia de seguridad</button>
@@ -1516,7 +1522,7 @@ function bindChat() {
 /* ---------- BUZÓN: lo que Claude apunta desde la conversación ---------- */
 // inbox.json vive junto a la app (mismo sitio de GitHub Pages). Cada elemento tiene un id único y se importa una sola vez.
 let inboxBusy = false;
-const INBOXPW = 'bocado.inboxpw';
+const INBOXPW = 'bocadoplus.inboxpw';
 const getInboxPw = () => { try { return localStorage.getItem(INBOXPW) || ''; } catch (e) { return ''; } };
 const b64d = s2 => Uint8Array.from(atob(s2), ch => ch.charCodeAt(0));
 // AES-256-GCM con clave derivada por PBKDF2-SHA256 (iteraciones en enc.it)
@@ -1553,7 +1559,7 @@ async function pullInbox() {
       }
       const g = +it.g, k = +it.k;
       if (!(g > 0) || !(k >= 0) || !it.n) continue;
-      const food = { key: 'cl:' + norm(it.n).replace(/[^a-z0-9]+/g, '-'), n: String(it.n), b: String(it.b || ''), k, p: +it.p || 0, c: +it.c || 0, f: +it.f || 0, u: [], src: 'claude' };
+      const food = { key: 'cl:' + norm(it.n).replace(/[^a-z0-9]+/g, '-'), n: String(it.n), b: String(it.b || ''), k, p: +it.p || 0, c: +it.c || 0, f: +it.f || 0, u: [], src: 'claude', mi: it.mi && typeof it.mi === 'object' ? it.mi : null };
       const unit = it.unit && it.qty > 0 ? String(it.unit) : 'g', qty = unit === 'g' ? g : +it.qty;
       if (unit !== 'g') food.u = [[unit, g / qty]];
       addEntry(it.d, MEAL[it.m] && it.m !== 'ajuste' ? it.m : 'snacks', food, g, unit, qty);
@@ -1607,8 +1613,10 @@ load();
 bindDiary(); bindChat(); bindMeals(); bindProgress(); bindSettings();
 $$('.tabbar button').forEach(b => b.addEventListener('click', () => show(b.dataset.v)));
 let lastToday = today();
-document.addEventListener('visibilitychange', () => { if (document.hidden || today() === lastToday) return; if (curDay === lastToday) curDay = today(); lastToday = today(); if (!$('.sheet')) render(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pullInbox(); if (document.hidden || today() === lastToday) return; if (curDay === lastToday) curDay = today(); lastToday = today(); if (!$('.sheet')) render(); });
 render();
+pullInbox();
+window.addEventListener('online', pullInbox);
 if (S.needsSetup) setTimeout(openWelcome, 150);
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* nada */ }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

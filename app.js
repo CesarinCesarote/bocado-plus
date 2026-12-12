@@ -144,7 +144,7 @@ function microBars(M, T, title) {
 /* ---------- alimentos ---------- */
 const BASE = (window.BOCADO_FOODS || []).map(a => ({ key: 'b:' + a[0], n: a[0], b: '', k: a[1], p: a[2], c: a[3], f: a[4], u: a[5] || [], src: 'base', mi: (window.BOCADO_MICROS || {})[a[0]] || null }));
 const BASE_MAP = new Map(BASE.map(f => [f.key, f]));
-const snap = f => ({ key: f.key, n: f.n, b: f.b || '', k: +f.k || 0, p: +f.p || 0, c: +f.c || 0, f: +f.f || 0, u: f.u || [], src: f.src, bc: f.bc || '', inc: !!f.inc, mi: f.mi || null });
+const snap = f => ({ key: f.key, n: f.n, b: f.b || '', k: +f.k || 0, p: +f.p || 0, c: +f.c || 0, f: +f.f || 0, u: f.u || [], src: f.src, bc: f.bc || '', inc: !!f.inc, mi: f.mi || null, miEst: f.miEst || null });
 function recipeFood(r) {
   let g = 0, K = 0, P = 0, C = 0, F = 0;
   for (const it of r.items) { g += it.g; K += it.g * it.k / 100; P += it.g * it.p / 100; C += it.g * it.c / 100; F += it.g * it.f / 100; }
@@ -196,6 +196,46 @@ function localSearch(q, noRecipes) {
 }
 
 /* ---------- Open Food Facts ---------- */
+/* Estimación de vitaminas y minerales por ingredientes (USDA SR28) */
+const ING = window.BOCADO_INGR || { rules: [], comp: {} };
+const ING_KEYS = ['kcal', 'fib', 'sug', 'sat', 'salt', 'vc', 'vd', 'b12', 'va', 'fe', 'ca', 'k', 'mg', 'zn', 'chol'];
+const ING_RULES = ING.rules.map(([pat, ndb]) => [pat.split('-'), ndb]);
+function matchIngredient(id) {
+  const name = String(id || '').replace(/^[a-z]{2}:/, '').toLowerCase();
+  if (!name) return undefined;
+  if (/^e\d{3}/.test(name)) return null;
+  const tok = name.split('-');
+  for (const [pt, ndb] of ING_RULES) {
+    for (let i = 0; i + pt.length <= tok.length; i++) if (pt.every((p, j) => tok[i + j].startsWith(p))) return ndb;
+  }
+  return undefined; // no reconocido
+}
+// devuelve { mi, share } o null; kcalLabel corrige pérdidas o ganancias de agua al cocinar u hornear
+function estimateFromIngredients(ings, kcalLabel) {
+  if (!Array.isArray(ings) || !ings.length) return null;
+  let tot = 0, rec = 0; const acc = Object.fromEntries(ING_KEYS.map(k => [k, 0]));
+  const walk = list => {
+    for (const it of list) {
+      const pe = +it.percent_estimate || 0;
+      const ndb = matchIngredient(it.id);
+      if (ndb === undefined && Array.isArray(it.ingredients) && it.ingredients.length) { walk(it.ingredients); continue; }
+      tot += pe;
+      if (ndb === undefined) continue;
+      rec += pe;
+      if (ndb && ING.comp[ndb]) ING.comp[ndb].forEach((v, i) => { acc[ING_KEYS[i]] += pe * v / 100; });
+    }
+  };
+  walk(ings);
+  if (!(tot > 0) || rec / tot < 0.7) return null;
+  const norm100 = 100 / rec;
+  let factor = 1;
+  const kEst = acc.kcal * norm100;
+  if (kcalLabel > 20 && kEst > 20) factor = Math.min(2, Math.max(0.6, kcalLabel / kEst));
+  const mi = {};
+  ING_KEYS.slice(1).forEach(k => { mi[k] = acc[k] * norm100 * factor; });
+  return { mi, share: rec / tot };
+}
+
 function offFood(p, code) {
   const n = p.nutriments || {};
   const v = x => { const y = parseFloat(x); return isFinite(y) ? y : null; };
@@ -211,12 +251,19 @@ function offFood(p, code) {
   const mi = {}, gx = (key, f) => { const y = v(n[key + '_100g']); return y == null ? null : y * f; };
   [['fib', 'fiber', 1], ['sug', 'sugars', 1], ['sat', 'saturated-fat', 1], ['salt', 'salt', 1], ['vc', 'vitamin-c', 1000], ['vd', 'vitamin-d', 1e6], ['b12', 'vitamin-b12', 1e6], ['va', 'vitamin-a', 1e6], ['fe', 'iron', 1000], ['ca', 'calcium', 1000], ['k', 'potassium', 1000], ['mg', 'magnesium', 1000], ['zn', 'zinc', 1000], ['o3', 'omega-3-fat', 1], ['chol', 'cholesterol', 1000]]
     .forEach(([a, b2, f]) => { const y = gx(b2, f); if (y != null) mi[a] = y; });
+  let miEst = null;
+  const est = estimateFromIngredients(p.ingredients, k);
+  if (est) {
+    const added = [];
+    Object.keys(est.mi).forEach(x => { if (mi[x] == null) { mi[x] = est.mi[x]; added.push(x); } });
+    if (added.length) miEst = { keys: added, share: Math.round(est.share * 100) };
+  }
   return {
-    mi, key: 'o:' + code, bc: String(code), n: String(p.product_name_es || p.product_name || ('Producto ' + code)).trim(),
+    mi, miEst, key: 'o:' + code, bc: String(code), n: String(p.product_name_es || p.product_name || ('Producto ' + code)).trim(),
     b: String(p.brands || '').split(',')[0].trim(), k, p: P ?? 0, c: C ?? 0, f: F ?? 0, u, src: 'off', inc: P == null || C == null || F == null
   };
 }
-const OFF_FIELDS = 'code,product_name,product_name_es,brands,nutriments,serving_quantity,product_quantity';
+const OFF_FIELDS = 'code,product_name,product_name_es,brands,nutriments,serving_quantity,product_quantity,ingredients';
 async function lookupBarcode(code) {
   const mine = S.foods.find(f => f.bc === code);
   if (mine) return mine;
@@ -573,6 +620,7 @@ function openQty({ food, meal = 'desayuno', date = curDay, mode = 'diary', entry
       <div class="qchips" id="qCh"></div>
       ${diary ? `<label class="lbl">Comida</label><div class="seg sm" id="qM">${MEALS.map(([k, l]) => `<button data-m="${k}" class="${k === meal ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''}
       <p class="per">Por 100 g: ${n0(food.k)} kcal · P ${n1(food.p)} · C ${n1(food.c)} · G ${n1(food.f)}</p>
+      ${food.miEst ? `<p class="hint">Vitaminas y minerales estimados a partir de sus ingredientes (${food.miEst.share} % reconocido) con la base del USDA. Las kcal y macros son las de la etiqueta.</p>` : food.mi && Object.keys(food.mi).length ? '' : '<p class="hint">Este alimento no tiene datos de vitaminas y minerales.</p>'}
       <div class="qrow"><button class="btn sec" id="qFav">${isFav(food.key) ? IC.starOn + ' Favorito' : IC.star + ' Favorito'}</button>${canFix ? `<button class="btn sec" id="qFix">${food.src === 'mio' ? 'Editar valores' : 'Corregir valores'}</button>` : ''}</div>
       <button class="btn" id="qOk">${entry ? 'Guardar cambios' : diary ? 'Añadir a ' + MEAL[meal] : mode === 'pick' ? 'Usar esta cantidad' : 'Añadir ingrediente'}</button>
       ${entry ? '<button class="btn danger" id="qDel">Eliminar</button>' : ''}`
